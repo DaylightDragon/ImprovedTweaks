@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Configuration status="WARN">
+    <Appenders>
+        <Console name="Console" target="SYSTEM_OUT">
+            <PatternLayout pattern="[%d{HH:mm:ss}] [%t/%level] (%logger) %msg%n"/>
+        </Console>
+    </Appenders>
+    <Loggers>
+        <!-- Shut up Yggdrasil signature spam -->
+        <Logger name="com.mojang.authlib.yggdrasil.YggdrasilMinecraftSessionService" level="OFF"/>
+        <Logger name="com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo" level="OFF"/>
+
+        <!-- Shut up chunk UBO resize spam -->
+        <Logger name="net.minecraft.client.renderer.chunk.ChunkRenderDispatcher" level="WARN"/>
+
+        <!-- Everything else -->
+        <Root level="INFO">
+            <AppenderRef ref="Console"/>
+        </Root>
+    </Loggers>
+</Configuration>

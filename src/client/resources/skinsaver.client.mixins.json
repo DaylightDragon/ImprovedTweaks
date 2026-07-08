@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "package": "org.daylight.skinsaver.client.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "YggdrasilMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  },
+  "mixins": [
+    "MinecraftMixin",
+    "PlayerTabOverlayAccessor",
+    "YggdrasilMixin"
+  ]
+}

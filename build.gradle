@@ -1,0 +1,154 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'com.gradleup.shadow' version '9.4.2'
+	id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+repositories {
+	// Add repositories to retrieve artifacts from in here.
+	// You should only use this when depending on other mods because
+	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
+	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
+	// for more information about repositories.
+
+	flatDir { dirs "libs" }
+
+	maven {
+		name = "DevAuth Repo"
+		url = "https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1"
+	}
+	maven {
+		name "notenoughupdatesReleases"
+		url = "https://maven.notenoughupdates.org/releases/"
+	}
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	runs {
+		client {
+			property "devauth.enabled", "true"
+			property "devauth.account", "main"
+		}
+	}
+
+	mods {
+		"skinsaver" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+
+	accessWidenerPath = file("src/main/resources/skinsaver.accesswidener")
+}
+
+configurations {
+	shadowModImpl
+}
+
+
+configurations.named("implementation") {
+	extendsFrom(configurations.shadowModImpl)
+}
+
+dependencies {
+	// To change the versions see the gradle.properties file
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// Dev env only
+	runtimeOnly ("me.djtheredstoner:DevAuth-fabric:1.2.2")
+
+	// Kotlin
+	implementation "net.fabricmc:fabric-language-kotlin:1.13.1+kotlin.2.1.10"
+	include "net.fabricmc:fabric-language-kotlin:1.13.1+kotlin.2.1.10"
+
+	// MoulConfig
+	implementation("org.notenoughupdates.moulconfig:modern-${project.major_minecraft_version}:4.7.2") {
+		exclude group: "org.jetbrains.kotlin"
+		exclude group: "org.jetbrains.kotlinx"
+	}
+	// MoulConfig - для shadow
+	shadowModImpl("org.notenoughupdates.moulconfig:modern-${project.major_minecraft_version}:4.7.2") {
+		exclude group: "org.jetbrains.kotlin"
+		exclude group: "org.jetbrains.kotlinx"
+	}
+
+	// Runtime mods
+	runtimeOnly name: 'forcefullbright-1.0.0'
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
+	// if it is present.
+	// If you remove this line, sources will not be generated.
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+shadowJar {
+	doFirst {
+		println(sourceSets.main.output.files)
+		println(sourceSets.client.output.files)
+	}
+
+	from(sourceSets.client.output)
+	configurations = [project.configurations.shadowModImpl]
+	relocate("io.github.notenoughupdates.moulconfig", "skinsaver.deps.moulconfig")
+	mergeServiceFiles()
+
+	exclude 'META-INF/*.SF'
+	exclude 'META-INF/*.DSA'
+	exclude 'META-INF/*.RSA'
+
+	def projectName = project.name
+	inputs.property "projectName", projectName
+
+	from("LICENSE") {
+		rename { "${it}_$projectName"}
+	}
+}
+
+jar {
+	enabled = false
+}
+
+assemble.dependsOn shadowJar
+
+// configure the maven publication
+publishing {
+	publications {
+		create("mavenJava", MavenPublication) {
+			from components.java
+		}
+	}
+
+	// See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
+	repositories {
+		// Add repositories to publish to here.
+		// Notice: This block does NOT have the same function as the block in the top level.
+		// The repositories here will be used for publishing your artifact, not for
+		// retrieving dependencies.
+	}
+}
