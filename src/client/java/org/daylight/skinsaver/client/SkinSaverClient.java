@@ -14,12 +14,13 @@ import org.daylight.skinsaver.client.commands.SkinSaverCommands;
 import org.daylight.skinsaver.client.config.SkinSaverConfig;
 import org.daylight.skinsaver.client.keybinds.ModKeyBindings;
 import org.daylight.skinsaver.client.data.PlayerCache;
+import org.daylight.skinsaver.client.ui.SkinSaverScreen;
 
 import java.io.File;
 
 public class SkinSaverClient implements ClientModInitializer {
 	private static final Logger log = LogManager.getLogger(SkinSaver.MOD_ID);
-	private static final Minecraft client = Minecraft.getInstance();
+	private static final Minecraft mc = Minecraft.getInstance();
 	private static ManagedConfig<SkinSaverConfig> managedConfig;
 
 	private static final PlayerCache PLAYER_CACHE = new PlayerCache();
@@ -42,10 +43,10 @@ public class SkinSaverClient implements ClientModInitializer {
 			PLAYER_CACHE.clear();
 		});
 
-		// Периодическое обновление списка игроков
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			if (client.level != null && client.player != null) {
+			if (client.level != null && client.level.getGameTime() % 40 == 0) { // 40 тиков = 2 сек
 				PLAYER_CACHE.update(client.level.players());
+				if(mc.screen instanceof SkinSaverScreen skinSaverScreen) skinSaverScreen.refreshList();
 			}
 		});
 	}

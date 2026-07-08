@@ -20,6 +20,10 @@ public class PlayerCache {
 
         lastUpdateTime = now;
 
+        for (CachedPlayer cached : playerMap.values()) {
+            cached.setOnline(false);
+        }
+
         for (Player player : players) {
             if (player == null) continue;
 
@@ -31,6 +35,7 @@ public class PlayerCache {
                 CachedPlayer cached = playerMap.computeIfAbsent(uuid,
                         k -> new CachedPlayer(uuid, profile.name()));
 
+                cached.setOnline(true);
                 cached.updateSkinData(player);
             }
         }

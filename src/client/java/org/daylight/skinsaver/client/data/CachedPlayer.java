@@ -12,6 +12,7 @@ public class CachedPlayer {
     private String skinData; // Base64 encoded skin
     private String skinUrl;
     private long lastUpdateTime;
+    private boolean online;
 
     public CachedPlayer(UUID uuid, String name) {
         this.uuid = uuid;
@@ -30,6 +31,7 @@ public class CachedPlayer {
             // Декодируем URL скина
             this.skinUrl = SkinDecoder.extractSkinUrl(skinData);
             this.lastUpdateTime = System.currentTimeMillis();
+            this.online = true;
         }
     }
 
@@ -38,4 +40,6 @@ public class CachedPlayer {
     public String getSkinData() { return skinData; }
     public String getSkinUrl() { return skinUrl; }
     public long getLastUpdateTime() { return lastUpdateTime; }
+    public void setOnline(boolean online) { this.online = online; }
+    public boolean isOnline() { return online; }
 }

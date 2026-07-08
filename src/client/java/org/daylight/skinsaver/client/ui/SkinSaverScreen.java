@@ -3,97 +3,212 @@ package org.daylight.skinsaver.client.ui;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import org.daylight.skinsaver.SkinSaver;
 import org.daylight.skinsaver.client.SkinSaverClient;
 import org.daylight.skinsaver.client.data.CachedPlayer;
 import org.daylight.skinsaver.client.util.SkinSaverUtils;
 import org.jspecify.annotations.NonNull;
 
 import java.util.List;
+import java.util.function.Predicate;
 
-public class SkinSaverScreen extends Screen {
-    private static final Identifier BACKGROUND = Identifier.fromNamespaceAndPath(SkinSaver.MOD_ID, "textures/gui/background.png");
-    private final List<CachedPlayer> players;
+public class SkinSaverScreen extends Screen { // Убрали Searchable
+    // Цвета: Темно-синий градиент
+    private static final int GRADIENT_TOP = 0xC0102030;
+    private static final int GRADIENT_BOTTOM = 0xD0304050;
 
-    protected SkinSaverScreen(List<CachedPlayer> players) {
-        super(Component.literal("Skin Saver - Player List"));
-        this.players = players;
+    private final SkinList list;
+    private EditBox searchBox;
+
+    protected SkinSaverScreen() {
+        super(Component.literal("Skin Saver"));
+        this.list = new SkinList(this);
     }
 
     public static void openPlayerList() {
-        // Важно: оборачиваем в execute, чтобы избежать конфликтов при вызове из команды
         Minecraft.getInstance().execute(() -> {
-            var cache = SkinSaverClient.getPlayerCache();
-            var players = cache.getAllPlayers();
-            Minecraft.getInstance().setScreen(new SkinSaverScreen(players));
+            Minecraft.getInstance().setScreen(new SkinSaverScreen());
         });
     }
 
     @Override
     protected void init() {
-        int y = 20;
-        for (CachedPlayer player : players) {
-            if (y > height - 60) break;
+        // Поисковая строка
+        this.searchBox = new EditBox(this.font, this.width / 2 - 100, 22, 200, 16, Component.literal("Search..."));
+        this.searchBox.setResponder(this::onSearchChanged);
+        this.addRenderableWidget(this.searchBox);
 
-            int finalY = y;
-            this.addRenderableWidget(Button.builder(
-                    Component.literal(player.getName()),
-                    button -> {
-                        SkinSaverUtils.grabSkin(player.getName());
-                        // Можно закрыть экран после нажатия
-                        // this.onClose();
+        // Список игроков
+        this.list.setSize(this.width, this.height - 70);
+        this.list.setY(45);
+        this.addRenderableWidget(this.list);
+
+        // Кнопка "Сохранить"
+        this.addRenderableWidget(Button.builder(
+                Component.literal("Save Skin"),
+                btn -> {
+                    SkinList.Entry selected = list.getSelected();
+                    if (selected != null) {
+                        SkinSaverUtils.grabSkin(selected.getPlayer().getName());
                     }
-            ).bounds(width / 2 - 100, finalY, 200, 20).build());
+                }
+        ).bounds(this.width / 2 - 100, this.height - 25, 98, 20).build());
 
-            y += 25;
-        }
-
-        // Кнопка закрытия
+        // Кнопка "Закрыть"
         this.addRenderableWidget(Button.builder(
                 Component.literal("Close"),
-                button -> this.onClose()
-        ).bounds(width / 2 - 100, height - 30, 200, 20).build());
+                btn -> this.onClose()
+        ).bounds(this.width / 2 + 2, this.height - 25, 98, 20).build());
+    }
+
+    private void onSearchChanged(String query) {
+        this.list.updateFilter(query);
+    }
+
+    public void refreshList() {
+        this.list.refreshEntries();
+    }
+
+    @Override
+    public void extractBackground(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        graphics.fillGradient(0, 0, this.width, this.height, GRADIENT_TOP, GRADIENT_BOTTOM);
     }
 
     @Override
     public void extractRenderState(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        // Рисуем заголовок
-        graphics.centeredText(
-                font,
-                title,
-                width / 2,
-                5,
-                0xFFFFFF
-        );
-
-        // ВАЖНО: вызываем super, чтобы отрисовались все кнопки (виджеты)
+        graphics.centeredText(this.font, this.title, this.width / 2, 5, 0xFFFFFF);
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
 
     @Override
-    public void extractBackground(final @NonNull GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-        // ОБЯЗАТЕЛЬНО: сначала вызываем родительский, чтобы очистить буфер и наложить стандартный слой
-        super.extractBackground(graphics, mouseX, mouseY, a);
-
-        // Добавляем полупрозрачный затемненный фон (как в DeathScreen)
-        // 1615855616 = 0x60404040 (темно-серый с прозрачностью)
-        // -1602211792 = 0x9F404040 (еще более темный)
-        graphics.fillGradient(0, 0, this.width, this.height, 1615855616, -1602211792);
-
-        // Если у вас есть своя текстура фона, рисуйте её здесь, но super.fillGradient уже сделал базовый слой
-        // graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, this.height, this.width, this.height);
-    }
+    public boolean isPauseScreen() { return false; }
 
     @Override
-    public boolean isPauseScreen() {
-        return false;
-    }
+    public void onClose() { Minecraft.getInstance().setScreen(null); }
 
-    @Override
-    public void onClose() {
-        Minecraft.getInstance().setScreen(null);
+    // --- Вложенный класс списка ---
+    public class SkinList extends ObjectSelectionList<SkinList.Entry> {
+        private final List<CachedPlayer> allPlayers;
+        private String currentFilter = "";
+
+        public SkinList(SkinSaverScreen parent) {
+            super(parent.minecraft, parent.width, parent.height - 70, 45, 22);
+            // В 26.2 header через setHeaderHeight не нужен, он рисуется через Entry
+            this.allPlayers = SkinSaverClient.getPlayerCache().getAllPlayers();
+            rebuildList();
+        }
+
+        public void updateFilter(String query) {
+            this.currentFilter = query.toLowerCase();
+            rebuildList();
+        }
+
+        public void refreshEntries() {
+            this.allPlayers.clear();
+            this.allPlayers.addAll(SkinSaverClient.getPlayerCache().getAllPlayers());
+            rebuildList();
+        }
+
+        private void rebuildList() {
+            this.clearEntries();
+            Predicate<CachedPlayer> filter = p -> p.getName().toLowerCase().contains(currentFilter);
+
+            // Секция: Онлайн
+            boolean headerAdded = false;
+            for (CachedPlayer player : allPlayers) {
+                if (filter.test(player) && player.isOnline()) {
+                    if (!headerAdded) {
+                        this.addEntry(new SkinList.HeaderEntry(Component.literal("§l§7● Currently Online")));
+                        headerAdded = true;
+                    }
+                    this.addEntry(new SkinList.PlayerEntry(player));
+                }
+            }
+
+            // Секция: Оффлайн
+            headerAdded = false;
+            for (CachedPlayer player : allPlayers) {
+                if (filter.test(player) && !player.isOnline()) {
+                    if (!headerAdded) {
+                        this.addEntry(new SkinList.HeaderEntry(Component.literal("§l§8● Recently Left")));
+                        headerAdded = true;
+                    }
+                    this.addEntry(new SkinList.PlayerEntry(player));
+                }
+            }
+
+            if (this.children().isEmpty()) {
+                this.addEntry(new SkinList.HeaderEntry(Component.literal("§7No players found...")));
+            }
+        }
+
+        // --- Вложенный класс Entry ---
+        // В 26.2 Entry - это абстрактный класс, который использует геттеры getX(), getY(), getWidth(), getHeight()
+        public abstract class Entry extends ObjectSelectionList.Entry<Entry> {
+            public abstract CachedPlayer getPlayer();
+        }
+
+        // Элемент с игроком
+        public class PlayerEntry extends Entry {
+            private final CachedPlayer player;
+            private final Component displayName;
+
+            public PlayerEntry(CachedPlayer player) {
+                this.player = player;
+                this.displayName = Component.literal(player.getName())
+                        .withStyle(player.isOnline() ? net.minecraft.ChatFormatting.WHITE : net.minecraft.ChatFormatting.GRAY);
+            }
+
+            @Override
+            public CachedPlayer getPlayer() { return player; }
+
+            // В 26.2 сигнатура: extractContent(GuiGraphicsExtractor, int mouseX, int mouseY, boolean hovered, float partialTick)
+            @Override
+            public void extractContent(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
+                // Используем геттеры, а не прямые поля
+                int left = this.getX();
+                int top = this.getY();
+                int width = this.getWidth();
+                int height = this.getHeight();
+
+                if (hovered) {
+                    graphics.fill(left, top, left + width, top + height, 0x33FFFFFF);
+                }
+                // В 26.2 текст рисуется через graphics.text(...)
+                graphics.text(Minecraft.getInstance().font, displayName, left + 5, top + (height - 8) / 2, 0xFFFFFF, true);
+            }
+
+            @Override
+            public @NonNull Component getNarration() {
+                return Component.literal("unimplemented narration");
+            }
+        }
+
+        // Заголовок секции
+        public class HeaderEntry extends Entry {
+            private final Component text;
+
+            public HeaderEntry(Component text) { this.text = text; }
+
+            @Override
+            public CachedPlayer getPlayer() { return null; }
+
+            @Override
+            public void extractContent(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
+                int left = this.getX();
+                int top = this.getY();
+                int height = this.getHeight();
+
+                graphics.text(Minecraft.getInstance().font, text, left + 5, top + (height - 8) / 2, 0xAAAAAA, true);
+            }
+
+            @Override
+            public @NonNull Component getNarration() {
+                return Component.literal("unimplemented narration");
+            }
+        }
     }
 }
