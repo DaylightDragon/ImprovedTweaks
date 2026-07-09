@@ -15,8 +15,7 @@ import org.jspecify.annotations.NonNull;
 import java.util.List;
 import java.util.function.Predicate;
 
-public class SkinSaverScreen extends Screen { // Убрали Searchable
-    // Цвета: Темно-синий градиент
+public class SkinSaverScreen extends Screen {
     private static final int GRADIENT_TOP = 0xC0102030;
     private static final int GRADIENT_BOTTOM = 0xD0304050;
 
@@ -36,17 +35,14 @@ public class SkinSaverScreen extends Screen { // Убрали Searchable
 
     @Override
     protected void init() {
-        // Поисковая строка
         this.searchBox = new EditBox(this.font, this.width / 2 - 100, 22, 200, 16, Component.literal("Search..."));
         this.searchBox.setResponder(this::onSearchChanged);
         this.addRenderableWidget(this.searchBox);
 
-        // Список игроков
         this.list.setSize(this.width, this.height - 70);
         this.list.setY(45);
         this.addRenderableWidget(this.list);
 
-        // Кнопка "Сохранить"
         this.addRenderableWidget(Button.builder(
                 Component.literal("Save Skin"),
                 btn -> {
@@ -57,7 +53,6 @@ public class SkinSaverScreen extends Screen { // Убрали Searchable
                 }
         ).bounds(this.width / 2 - 100, this.height - 25, 98, 20).build());
 
-        // Кнопка "Закрыть"
         this.addRenderableWidget(Button.builder(
                 Component.literal("Close"),
                 btn -> this.onClose()
@@ -74,12 +69,13 @@ public class SkinSaverScreen extends Screen { // Убрали Searchable
 
     @Override
     public void extractBackground(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         graphics.fillGradient(0, 0, this.width, this.height, GRADIENT_TOP, GRADIENT_BOTTOM);
     }
 
     @Override
     public void extractRenderState(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.centeredText(this.font, this.title, this.width / 2, 5, 0xFFFFFF);
+        graphics.text(this.font, this.title, this.width / 2 - this.font.width(this.title) / 2, 5, 0xFFFFFF);
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
 
@@ -90,13 +86,14 @@ public class SkinSaverScreen extends Screen { // Убрали Searchable
     public void onClose() { Minecraft.getInstance().setScreen(null); }
 
     // --- Вложенный класс списка ---
+    // ВАЖНО: В 26.2 НЕ переопределяем extractWidgetRenderState.
+    // Родительский класс сам вызовет extractContent у Entry.
     public class SkinList extends ObjectSelectionList<SkinList.Entry> {
         private final List<CachedPlayer> allPlayers;
         private String currentFilter = "";
 
         public SkinList(SkinSaverScreen parent) {
             super(parent.minecraft, parent.width, parent.height - 70, 45, 22);
-            // В 26.2 header через setHeaderHeight не нужен, он рисуется через Entry
             this.allPlayers = SkinSaverClient.getPlayerCache().getAllPlayers();
             rebuildList();
         }
@@ -116,37 +113,31 @@ public class SkinSaverScreen extends Screen { // Убрали Searchable
             this.clearEntries();
             Predicate<CachedPlayer> filter = p -> p.getName().toLowerCase().contains(currentFilter);
 
+            boolean anyAdded = false;
+
             // Секция: Онлайн
-            boolean headerAdded = false;
             for (CachedPlayer player : allPlayers) {
                 if (filter.test(player) && player.isOnline()) {
-                    if (!headerAdded) {
-                        this.addEntry(new SkinList.HeaderEntry(Component.literal("§l§7● Currently Online")));
-                        headerAdded = true;
-                    }
                     this.addEntry(new SkinList.PlayerEntry(player));
+                    anyAdded = true;
                 }
             }
 
             // Секция: Оффлайн
-            headerAdded = false;
             for (CachedPlayer player : allPlayers) {
                 if (filter.test(player) && !player.isOnline()) {
-                    if (!headerAdded) {
-                        this.addEntry(new SkinList.HeaderEntry(Component.literal("§l§8● Recently Left")));
-                        headerAdded = true;
-                    }
                     this.addEntry(new SkinList.PlayerEntry(player));
+                    anyAdded = true;
                 }
             }
 
-            if (this.children().isEmpty()) {
+            // Если список пуст (кэш пуст, или никто не прошел фильтр)
+            if (!anyAdded) {
                 this.addEntry(new SkinList.HeaderEntry(Component.literal("§7No players found...")));
             }
         }
 
         // --- Вложенный класс Entry ---
-        // В 26.2 Entry - это абстрактный класс, который использует геттеры getX(), getY(), getWidth(), getHeight()
         public abstract class Entry extends ObjectSelectionList.Entry<Entry> {
             public abstract CachedPlayer getPlayer();
         }
@@ -166,24 +157,25 @@ public class SkinSaverScreen extends Screen { // Убрали Searchable
             public CachedPlayer getPlayer() { return player; }
 
             // В 26.2 сигнатура: extractContent(GuiGraphicsExtractor, int mouseX, int mouseY, boolean hovered, float partialTick)
+            // Используем getContentX() и getContentY(), как в ванильном коде!
             @Override
             public void extractContent(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
-                // Используем геттеры, а не прямые поля
-                int left = this.getX();
-                int top = this.getY();
-                int width = this.getWidth();
-                int height = this.getHeight();
+                int left = this.getContentX();
+                int top = this.getContentY();
+                int width = this.getContentWidth();
+                int height = this.getContentHeight();
 
                 if (hovered) {
                     graphics.fill(left, top, left + width, top + height, 0x33FFFFFF);
                 }
-                // В 26.2 текст рисуется через graphics.text(...)
-                graphics.text(Minecraft.getInstance().font, displayName, left + 5, top + (height - 8) / 2, 0xFFFFFF, true);
+
+                // ВАЖНО: Используем -1, а не 0xFFFFFF. И используем this.minecraft.font
+                graphics.text(font, displayName, left + 5, top + (height - 8) / 2, 0xAAAAAAAA);
             }
 
             @Override
             public @NonNull Component getNarration() {
-                return Component.literal("unimplemented narration");
+                return Component.literal(player.getName());
             }
         }
 
@@ -198,16 +190,16 @@ public class SkinSaverScreen extends Screen { // Убрали Searchable
 
             @Override
             public void extractContent(@NonNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
-                int left = this.getX();
-                int top = this.getY();
-                int height = this.getHeight();
+                int left = this.getContentX();
+                int top = this.getContentY();
+                int height = this.getContentHeight();
 
-                graphics.text(Minecraft.getInstance().font, text, left + 5, top + (height - 8) / 2, 0xAAAAAA, true);
+                graphics.text(font, text, left + 5, top + (height - 8) / 2, 0xAAAAAAAA);
             }
 
             @Override
             public @NonNull Component getNarration() {
-                return Component.literal("unimplemented narration");
+                return text;
             }
         }
     }
